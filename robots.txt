@@ -1,0 +1,6 @@
+User-agent: *
+Allow: /
+Disallow: /downloads/
+
+# The page and the download feed
+Sitemap: https://heyminhaz.github.io/play/sitemap.xml

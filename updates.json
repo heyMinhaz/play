@@ -1,0 +1,20 @@
+{
+  "name": "Play",
+  "version": "3.3.6",
+  "build": "20",
+  "released": "2026-12-31",
+  "minimumMacOS": "14.0",
+  "sizeBytes": 39675671,
+  "sha256": "363f9a27dc034c451a7f1fe7dbf68be153571d9c0149b2743b7bbe7321259929",
+  "downloadURL": "https://heyminhaz.github.io/play/downloads/Play-3.3.6.zip",
+  "pageURL": "https://heyminhaz.github.io/play/",
+  "feedURL": "https://heyminhaz.github.io/play/updates.json",
+  "notes": [
+    "The transform could vanish, and nothing checked. The scale Play applies lives on the video view's layer, and VLCKit rebuilds its video output — a fresh layer — when the view really changes size. A rebuilt layer starts at identity, so the picture fell back to libVLC's own letterboxed fit while the menu still showed *Stretch to Fill* ticked: exactly the reported screenshot, a stretched mode that looked like Fit. The layout guard used to answer \"is this the same input?\" from memory; it now reads the layer back and compares the scale and the position it wrote. If the transform is gone, it is put back on the very next pass.",
+    "A mode change no longer waits for a layout pass. Changing the mode, learning the video's real pixel size (libVLC reports it late), or measuring the black bars now re-solves immediately instead of marking the view dirty and hoping AppKit gets to it. A resize also gets one extra guarded pass 0.12 s later, when VLCKit has finished rebuilding its output.",
+    "Fullscreen stopped undoing your choice. Leaving fullscreen restored the mode that was on screen *before* fullscreen — so Stretch picked inside fullscreen, or picked in the window before going fullscreen, snapped back to Fit on the way out. Now: a mode picked from the menu or a number key is the mode everywhere — it becomes the fullscreen mode as well — and a mode picked while fullscreen is kept when fullscreen ends. The automatic \"fullscreen opens with a cropping mode\" rule still applies when you have not chosen anything, and Settings still lets the two differ on purpose.",
+    "Publishing the page no longer needs the app build, and can no longer delete the download. A thin source folder (no dist/, no site/) used to stop publish.sh dead with *\"no Play-x.y.z.zip found\"*, even when that exact app was already online and nothing about it had changed. Now the page is rebuilt from the size and SHA-256 in the published feed, publish.sh fetches that same file back from the live site, verifies it against the published SHA-256 and ships it unchanged — so a template fix is one command, and the push keeps a working download. When this version really has no app anywhere, the message names the one command that fixes it (bash Scripts/make-app-package.sh) instead of a bare filename. A sub-megabyte package is also labelled in KB now, not \"0.0 MB\".",
+    "Tests: 388 checks. New: all four modes measured against five kinds of film (2.39 with matte, clean 16:9, pillarboxed 4:3, ultra-wide 2.76, 480p) at four window sizes — stretch must equal the window on both axes, fill must cover it, fit must show everything and touch an edge, original must never upscale — plus five checks on the new \"is the transform still on the layer?\" rule, including the rebuilt-to-identity case that produced this report. Typecheck: 0 errors across 55 files; lint and init-order clean."
+  ],
+  "summary": "A display mode now really is that mode — in a small window, in a big one, and after fullscreen."
+}

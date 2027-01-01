@@ -1,0 +1,481 @@
+{
+  "app": "Play",
+  "releases": [
+    {
+      "version": "3.3.6",
+      "date": "2026-12-31",
+      "title": "A display mode now really is that mode — in a small window, in a big one, and after fullscreen. Two separate faults were behind it: a transform that could be thrown away without anybody noticing, and a fullscreen detour that overwrote the mode you had just chosen.",
+      "notes": [
+        "The transform could vanish, and nothing checked. The scale Play applies lives on the video view's layer, and VLCKit rebuilds its video output — a fresh layer — when the view really changes size. A rebuilt layer starts at identity, so the picture fell back to libVLC's own letterboxed fit while the menu still showed *Stretch to Fill* ticked: exactly the reported screenshot, a stretched mode that looked like Fit. The layout guard used to answer \"is this the same input?\" from memory; it now reads the layer back and compares the scale and the position it wrote. If the transform is gone, it is put back on the very next pass.",
+        "A mode change no longer waits for a layout pass. Changing the mode, learning the video's real pixel size (libVLC reports it late), or measuring the black bars now re-solves immediately instead of marking the view dirty and hoping AppKit gets to it. A resize also gets one extra guarded pass 0.12 s later, when VLCKit has finished rebuilding its output.",
+        "Fullscreen stopped undoing your choice. Leaving fullscreen restored the mode that was on screen *before* fullscreen — so Stretch picked inside fullscreen, or picked in the window before going fullscreen, snapped back to Fit on the way out. Now: a mode picked from the menu or a number key is the mode everywhere — it becomes the fullscreen mode as well — and a mode picked while fullscreen is kept when fullscreen ends. The automatic \"fullscreen opens with a cropping mode\" rule still applies when you have not chosen anything, and Settings still lets the two differ on purpose.",
+        "Publishing the page no longer needs the app build, and can no longer delete the download. A thin source folder (no dist/, no site/) used to stop publish.sh dead with *\"no Play-x.y.z.zip found\"*, even when that exact app was already online and nothing about it had changed. Now the page is rebuilt from the size and SHA-256 in the published feed, publish.sh fetches that same file back from the live site, verifies it against the published SHA-256 and ships it unchanged — so a template fix is one command, and the push keeps a working download. When this version really has no app anywhere, the message names the one command that fixes it (bash Scripts/make-app-package.sh) instead of a bare filename. A sub-megabyte package is also labelled in KB now, not \"0.0 MB\".",
+        "Tests: 388 checks. New: all four modes measured against five kinds of film (2.39 with matte, clean 16:9, pillarboxed 4:3, ultra-wide 2.76, 480p) at four window sizes — stretch must equal the window on both axes, fill must cover it, fit must show everything and touch an edge, original must never upscale — plus five checks on the new \"is the transform still on the layer?\" rule, including the rebuilt-to-identity case that produced this report. Typecheck: 0 errors across 55 files; lint and init-order clean."
+      ]
+    },
+    {
+      "version": "3.3.5",
+      "date": "2026-12-31",
+      "title": "The picture now fills the window at every size, the way it fills the screen. Shrinking the window used to leave the film sitting small in the middle with black on all four sides, while the same film at the same display mode filled the screen completely.",
+      "notes": [
+        "The bug, plainly. The scale is not something libVLC does — Play solves it itself, once, from the size of the area and the size of the picture, and then keeps it. Going fullscreen forces a whole new layout, so it always re-solved and always looked right. Dragging the window smaller did not: the transform stayed the one solved for the old, bigger area, and the film was drawn at that old scale inside a smaller box — a picture surrounded by black, even in Fill.",
+        "What is solved now is guarded by what it was solved from. applyLayout() builds a small signature — the view size, the video size, the display mode, the four measured black-bar fractions and the backing scale — and skips the work only when that signature is identical and the video view's frame already matches its container. Anything else re-solves. A transform can no longer outlive the size it was computed for.",
+        "A resize is noticed even when SwiftUI is busy. The container re-solves on its own frame change, at the end of a live drag, and on the window's resize / end-of-live-resize / exit-fullscreen / screen-change notifications (registered when the view enters a window, removed in deinit). SwiftUI's own update pass also calls a cheap guarded re-check instead of doing nothing.",
+        "Still no cost while playing. 3.3.2 removed an unconditional layout for exactly this reason and that removal stands: the per-update price here is one struct comparison, and the four display modes, the fullscreen behaviour and the black-bar measurement are unchanged.",
+        "Tests: 303 checks, including nine for the new signature — identical inputs equal, a height-only change differs, a width-only change differs, a mode change differs, a new video size differs, new bar fractions differ, a different backing scale differs, the fields carry the window and the film in the right order, and the bar fractions are recorded exactly. Typecheck: 0 errors across 55 files; lint and init-order clean.",
+        "The site's install section was broken, and is fixed. One missing closing tag in the three install steps nested each step inside the one before it, so that whole column rendered as single-word lines — the download card looked fine and everything beside it was a stack of one-word columns. The markup is repaired, the steps are a numbered list with a closing hairline, and the built page now passes a tag-balance check. Alongside it: the corner links no longer print on top of the page — they fade out while you scroll and come back when you reach for the top of the window (the Download button stays put on its own background, and a touch screen never peeks); the Download link there is a proper pill; the fifteen feature cards are a clean 3 × 5 grid with no half-empty last row; the footer carries the brand line, page links and a copyright year taken from the newest release instead of the build machine's clock; the FAQ answers sit beside a small help card; and the two paragraphs that still described the pre-3.3.0 drag-and-drop update now describe the in-app install with the browser fallback. A black gradient strip was tried first to keep those links legible, and it hid the top of the page — it is gone, and the page is judged on behaviour now. site-audit: 79/79."
+      ]
+    },
+    {
+      "version": "3.3.4",
+      "date": "2026-12-31",
+      "title": "The in-app install works again. 3.3.0–3.3.3 downloaded the release correctly and then refused it with *\"The download is not Play.\"* — because the updater was comparing against a bundle identifier this app does not have.",
+      "notes": [
+        "The bug, plainly. UpdatePolicy was written with com.heyminhaz.play; the bundle has always been com.play.videoplayer. Every download therefore failed its first identity check, after the megabytes had already been fetched. The identifier is now correct, and the check no longer trusts a constant: the downloaded app must match the identifier of the copy that is running (Bundle.main.bundleIdentifier), with the constant only as a fallback. Renaming the app can no longer half-apply.",
+        "A build cannot ship this mistake again. Scripts/make-app-package.sh now reads CFBundleIdentifier from the built bundle and the constant from UpdatePolicy.swift and stops the build if they differ, and a test reads Resources/Info.plist and asserts the two agree on every run of Scripts/test-core.sh. A duplicate constant is only safe when something checks it.",
+        "Unsigned builds can install, honestly. The proof is now: a valid code signature whose Team ID matches the running app — or, for a build assembled without a signing identity (which is how this project builds today, so this was the next wall), the archive's SHA-256 matching the value published in the feed over https. One of the two is required, and the card says which one was used — *\"Checked against the published SHA-256 (this build is not signed)\"* — instead of implying a signature that was never there. A different signer is still refused outright.",
+        "A refusal is never a dead end. The failure card now offers Download in Browser, and the ⋯ menu offers it next to *Install* — the old path, kept as the escape hatch you asked for, but only as the fallback.",
+        "Better words when something does go wrong: identity failures now name both identifiers, version failures name both versions, and the download step still reports bytes, speed and time left.",
+        "Tests: 294 checks — 13 new ones for identity and proof, including the one that would have caught this release's bug. Typecheck: 0 errors across 55 files; lint and init-order clean."
+      ]
+    },
+    {
+      "version": "3.3.3",
+      "date": "2026-12-31",
+      "title": "A quieter control bar, and \"Original Aspect Ratio\" no longer shrinks the picture into a postage stamp.",
+      "notes": [
+        "The bar is one pane of glass with six controls on the right instead of ten. Grouping is done with spacing and two 1-pixel hairlines rather than a divider between every pair; the glyphs are smaller and rest at a lower opacity until the pointer is near; only the play button carries the accent. Picture grade, audio tracks, screenshot, loop and always-on-top moved one level down into ⋯, where the rest of the per-file settings already lived — nothing was removed, it is one click further and the bar is legible at a glance.",
+        "The buffering spinner can no longer shove the bar sideways. It draws *on top of* the play button; before, it was inserted into the row, so the whole bar — and every icon in it — jumped the moment a slow file started.",
+        "The clock is monospaced at 10.5 pt and anchored on both ends, so the elapsed time cannot twitch the timeline while it counts, and the timeline now spans a little further because the labels are narrower.",
+        "\"Original Aspect Ratio\" was measured in device pixels, and that was the bug. On a Retina Mac one video pixel per *device* pixel drew a 1920×1080 film at 960×540 points — a small island of picture with black on all four sides, inside a window that had room for the whole film. It is now one video pixel per *point*: the film is never enlarged past its own pixel count and never shrunk below what the window holds, so an HD film fills the window exactly like Fit, and only a genuinely small file (480p in a big window) stays at its own size — which is the one case where the mode should look different, and Fit is the mode that enlarges it.",
+        "New tests for that rule, including the exact regression: a 1920×1080 film in a 1280×800-point Retina window must touch an edge, not float in the middle (281 checks, up from 275). The \"all four display modes differ\" assertion now runs on a small frame, where the four modes really do produce four different boxes, and the Fit/Original equality on an HD matte file is asserted on purpose instead of hidden.",
+        "Tests: 281 checks, all passing. Typecheck: 0 errors across 55 files; lint and init-order clean."
+      ]
+    },
+    {
+      "version": "3.3.2",
+      "date": "2026-12-31",
+      "title": "Opening a video no longer writes its name across the picture. The stage is now nothing but the film — no title, no path, no badge, at any moment.",
+      "notes": [
+        "The file name that flashed on open is gone at both places it could come from. The title pill over the top-left of the stage is removed outright (the name lives in ⌘I and in Control Center), and libVLC's own on-start title is switched off where it actually matters: on the media. --no-video-title-show was already passed when the library is built, but the option that reaches an input's video output is the media's own, so every file is now opened with :no-video-title-show and :no-snapshot-preview. That is the two-second overlay of a file name that appeared whenever a film was opened.",
+        "Nothing else draws there either. The redactor from 3.2.1 stays on every message path, so a path cannot return by another route; a test asserts the rule and the reason strings still carry no locations.",
+        "Faster where it is quiet. A paused player now runs its state check once a second instead of four times (the tick right after a pause is never skipped, so the buttons still react instantly). The track lists are compared before they are published — they are re-read every two seconds while a film plays because MKV and TS report tracks late, and assigning the same list again used to redraw every menu and the sidebar for nothing. The Control Center tile is pushed every two seconds instead of every second, which is still smoother than the slider macOS draws over it.",
+        "More stable on the obvious mistakes. Opening the file that is already playing no longer tears the decoder down and reloads it — the picture used to blink and the position jump; now the controls simply come back.",
+        "Tests: 275 checks, all passing. Typecheck: 0 errors across 55 files; lint and init-order clean."
+      ]
+    },
+    {
+      "version": "3.3.1",
+      "date": "2026-12-31",
+      "title": "The Mac no longer falls asleep in the middle of a film. This is the bug where a video was playing, the pointer had not moved, and the laptop dimmed and slept anyway.",
+      "notes": [
+        "Play now tells macOS it is busy. While frames are moving, SleepGuard holds a *user activity* assertion (ProcessInfo.beginActivity with idle-display and idle-system sleep disabled). That one call is what stops the display from dimming, stops the screensaver, stops idle sleep, and — quietly — stops App Nap from throttling the player. The rule lives in SleepRule as a pure function: playing, allowed by the preference, and not at the end of the file. Pause, stop, closing the window, quitting and the film ending all release it, so the Mac is never held awake by a player that is doing nothing.",
+        "The reason string is a fixed sentence — \"Play is playing a video\" — because assertions are system-visible in pmset -g assertions. No file name, no path, nothing about what you are watching.",
+        "A new preference (Settings → While playing, on by default): *Keep the Mac awake while a video plays*. Turning it off hands the machine back to the system's own energy settings.",
+        "Waking up is repaired, not assumed. Closing the lid forces a real sleep whatever the assertion says, and a video output does not always survive one: the drawable, the audio device and the filter chain are all re-made by the system. recoverAfterWake() re-pushes volume, mute, rate, the picture grade, the container geometry and the track lists, and nudges a stream that came back parked in stopped to the frame you were watching. The system's Now Playing tile is rebuilt too, because macOS throws the old one away.",
+        "Going to sleep saves first. willSleep writes the resume position immediately — a closing lid does not give the app the usual five-second window.",
+        "Tests: 275 checks (9 new: the sleep rule, and the preference surviving both an older settings file and a round-trip). Typecheck: 0 errors across 55 files; lint and init-order clean."
+      ]
+    },
+    {
+      "version": "3.3.0",
+      "date": "2026-12-31",
+      "title": "Play now updates itself, proves what it downloaded, and moves faster. This is the release where the update stops being a zip in a Downloads folder.",
+      "notes": [
+        "Updates install inside the app. The banner (and Settings, and ⌘K → *Install the Update*) now downloads the release itself and shows the real numbers while it does: megabytes moved, megabytes per second, seconds left, then *checking*, *unpacking*, *installing*. When it is done Play offers a restart, counts it down, and reopens itself — nine seconds from click to the new version, with no browser step anywhere. *Cancel* is always there, and a cancelled download leaves nothing behind.",
+        "Six checks before a byte is trusted. (1) the feed and the archive must be https on a host Play knows (heyminhaz.github.io, GitHub's asset hosts) — a redirect cannot move them elsewhere; (2) the feed body is capped at 512 KB and the archive at 400 MB, so a hostile feed cannot exhaust anything; (3) the archive's size and SHA-256 must equal what the feed published; (4) the app inside must declare com.heyminhaz.play and the exact version offered; (5) it must carry a valid code signature, and its Team ID must match the running app's, so a swapped archive fails even if the feed were changed too; (6) a *downgrade* is refused, and so is a bundle that turns out to be a symlink. When the feed carries no checksum, the signature check is what has to pass — and the card says so rather than hiding it.",
+        "A SHA-256 written in the project, not borrowed. Utilities/SHA256.swift is a streaming implementation with no dependency, because the check that decides whether Play replaces itself has to be the one check that is verified on every build: four FIPS 180-4 vectors, a streaming-equals-one-shot case and a file-digest case — 7 assertions that run on Linux and on the Mac.",
+        "Downloads live in an owner-only folder. ~/Library/Application Support/Play/Updates is created with 0700, archives and unpacked copies are deleted the moment the install ends, and exactly one backup of the previous version is kept for recovery.",
+        "Feed text is data, not trust. A release note is redacted (PathRedactor) and length-capped before it can be drawn, and the *Release notes* button only opens an address on a trusted host — a pageURL pointing anywhere else falls back to the site.",
+        "Faster, measurably. Queue thumbnails are decoded once and cached in a bounded NSCache instead of being read from disk on every redraw — and the queue used to redraw four times a second during playback. Resume positions now coalesce into one write instead of rewriting history.json every five seconds. The playback clock no longer publishes values that did not change, and a SwiftUI update no longer forces the video view to re-compute its transform four times a second. The poll timer also carries a tolerance, so macOS can batch it with the rest of the frame.",
+        "Two real bugs fixed while auditing. Settings → Storage crashed if the Application Support URL ever came back empty (urls(...)[0]), and a cancelled update used to report itself as a failed one.",
+        "New: ImageCache, SHA256, UpdatePolicy, UpdateInstaller; the queue, the clock and the card all use them.",
+        "Tests: 266 checks — 42 new (SHA-256 vectors, host and checksum rules, archive and location verdicts, codesign parsing, the progress line) — all passing. Typecheck: 0 errors across 53 files; lint and init-order clean."
+      ]
+    },
+    {
+      "version": "3.2.1",
+      "date": "2026-12-31",
+      "title": "No file paths on the picture, and file names stop shouting. Two fixes, both about the same thing: the screen belongs to the film.",
+      "notes": [
+        "A path can no longer be drawn on the video. The title pill now shows a title, and every message that reaches the screen is passed through PathRedactor first, so a location such as /var/folders/yg/…/T/play-bars-4C1A.jpg is rewritten to a file on this Mac before it is drawn. This is a belt-and-braces guard: the redactor runs on the error banner, at the point where the message is set (PlayerController.errorMessage), so diagnostics copied with ⌃C are clean too. Paths were only ever noise from a measuring step — there is no reason for anyone to read one.",
+        "File names are cleaned into titles. Aakasamlo Oka Tara (2026) Telugu 1080p NF WEB-Rip E-A.mkv is now shown as Aakasamlo Oka Tara (2026) in the title pill, in Control Center, on the lock screen and through AirPods. The new MediaTitle drops release noise — resolutions, codecs (x264/HEVC/AV1), sources (WEB-Rip/BluRay/HDRip), audio tags (AAC/DDP 5.1), service tags (NF, AMZN, DSNP), language tags that sit next to the noise, trailing release groups and E-A-style tags — while keeping the year, S02E07 markers and hyphenated names (Spider-Man). If a name is *all* noise the original is kept rather than showing an empty label, and the untouched file name is one hover away in the tooltip.",
+        "Nothing is lost, only moved: the full file name travels with the window tooltip and in the ⌘I info panel, and the playlist still lists files exactly as the Finder does.",
+        "Tests: 19 new checks — MediaTitle (12) and PathRedactor (7) — 224 in total, all passing.",
+        "A deprecation removed while in there: the info panel's material now uses the in: shape form, so a build prints no SwiftUI deprecation warnings."
+      ]
+    },
+    {
+      "version": "3.2.0",
+      "date": "2026-12-31",
+      "title": "Play now answers to the keyboard's media keys, to AirPods, and to ⌘K. Five additions, all of them things you asked for after using the app.",
+      "notes": [
+        "Media keys, AirPods and Control Center work. F7/F8/F9, the button on a pair of AirPods, the Control Center tile, the lock screen and Bluetooth headsets all drive the same player: play, pause, ±15 s, previous/next in the queue, and scrubbing from the system's own slider. The artwork is a frame from the file itself, captured once per file into the temporary folder and deleted when the file changes. NowPlayingCenter publishes only what is already on screen; nothing is sent anywhere, because MPNowPlayingInfoCenter is a local, per-app system surface.",
+        "⌘K — the command palette. Type what you want instead of hunting through menus: brightness 45, speed 0.9, subtitle +250, volume 120, loop, copy this frame, or just crop. Fuzzy matching over synonyms (dark, brighter, sync, bars), arrow keys to choose, ⏎ to run, esc to close, and it only ever runs actions the menu bar already offers — it cannot reach anything new. With no file open it lists only the commands that make sense.",
+        "A–B loop. ⌥A marks the start, ⌥B the end, ⌥X clears. It refuses a B that is before A or closer than half a second, and says why in a toast instead of doing nothing. The rule lives in LoopRange — a pure value with tests — so the player cannot jump twice per tick or loop a zero-length segment.",
+        "Copy diagnostics, and ⌃C for the current frame. Copy diagnostics puts version, macOS, architecture, decoding mode (including safe mode), codec, resolution and the last error on the pasteboard — the answer to \"it does not play for me\", without a single request leaving the Mac. ⌃C copies the current frame at the shown resolution as TIFF.",
+        "A first-run tour, and the window remembers its own size. Three cards, once: drop a file, the bars are already gone, ⌘K and ?. Skipped or finished once and never shown again. The window frame is restored by AppKit's own setFrameAutosaveName, so there is no frame arithmetic to get wrong.",
+        "New in the shortcut map: ⌘K, ⌥A, ⌥B, ⌥X and ⌃C — in the app's ? sheet and on the site, which now lists 42 shortcuts.",
+        "A real bug caught by the new tests: NowPlayingMeta.title(for:) turned the bare path / into the title / in Control Center, and .mkv into mkv. Fixed, with a test for each."
+      ]
+    },
+    {
+      "version": "3.1.0",
+      "date": "2026-12-31",
+      "title": "The update banner says one line, not a paragraph. Reported from a screenshot of the running app, where the banner was showing three lines of changelog prose.",
+      "notes": [
+        "The feed now carries a summary — the first sentence of the release's own headline paragraph, taken from CHANGELOG.md so nothing is written twice and nothing is invented. Written down the same pipeline as the notes, so it is plain text by the time anyone sees it.",
+        "The app prefers it. Banner order is: the feed's summary, then a short first note, then \"Play 3.1.0 is available — see what changed on the release page.\" A note longer than 110 characters is never used as a headline, so a stack of prose can no longer turn the banner into a wall.",
+        "Three tests for that rule — summary wins, short note is used when there is no summary, and a long note falls back to the plain sentence."
+      ]
+    },
+    {
+      "version": "3.0.9",
+      "date": "2026-12-31",
+      "title": "The update check only ever ran once, at launch. Reported from use: a new version goes up and Play never mentions it.",
+      "notes": [
+        "Why it happened. UpdateManager.checkIfDue was called from AppState.init and from nowhere else. There was no timer and no re-check when the window came back to the front, so the \"once a day\" rule was really \"once per launch\" — and a video player is exactly the kind of app that stays open for days. If that one launch check happened while the Mac was asleep or offline, the next chance was the next launch, which for some people never comes.",
+        "Fixed. The check now runs at launch, every 30 minutes while Play is running, and again whenever the app becomes active. All three entry points go through the same gate, so nothing is hammered: a *successful* check still buys 24 hours, and a *failed* attempt (asleep, offline, DNS) buys 30 minutes instead of burning the whole day. The rule lives in UpdateGate — a pure function with two dates in and one answer out — with nine tests, because a rule that decides whether people ever hear about an update should not be untestable.",
+        "Explicit checks now answer out loud. \"Check Now\" in Settings and \"Check for Updates…\" in the ⋯ menu raise a toast with the outcome — *Play 3.0.9 is available*, *You are up to date — Play 3.0.9*, or the exact reason the request failed — instead of silently doing nothing. The daily check stays quiet.",
+        "Settings → About shows when the last check happened (\"Last checked 2 hours ago\"), so \"it never told me\" is answerable without a console.",
+        "A manual check ignores a skipped version: if you ask, you get the honest answer even if you told Play to skip that release earlier."
+      ]
+    },
+    {
+      "version": "3.0.8",
+      "date": "2026-12-31",
+      "title": "A security pass, three real bugs, and no loading screen. The app is unchanged.",
+      "notes": [
+        "There is no loading screen. The page opens straight to the hero: no overlay, no logo splash, no waiting on an animation before you can read or scroll. The site is a single file that paints on the first frame, so a loading screen was decoration between you and the content.",
+        "The corner navigation was not actually fixed. <body> carried perspective:1400px, which makes the body a containing block: every position:fixed child became absolute and scrolled away with the page, so the Play mark, the section links and the Download button in the top corners disappeared the moment you scrolled. Each 3D section already sets its own perspective, so the body rule is gone — the corners now stay put (verified: .corner top is 22 px after scrolling 2,500 px).",
+        "A Content-Security-Policy, plus referrer policy: default-src 'self', no objects, no base changes, no form posts, and only the site's own origin for images. The page loads nothing from anywhere else — no CDN, no webfont, no analytics — so the policy is a statement of fact rather than a restriction.",
+        "Release notes and the live version pill are built from text nodes, not innerHTML, so a line of copy can never become markup. The feed's version is validated against 1.2.3 before it is rendered.",
+        ".well-known/security.txt (RFC 9116) with the report address and a one-year expiry, generated with the page and shipped in the publish bundle.",
+        "The shipped app told the world it was build 1. Scripts/package.sh kept its own BUILD_NUMBER=\"${PLAY_BUILD:-1}\" default and stamped that into the bundle's Info.plist, ignoring the build number in Resources/Info.plist — so every release since that line was added reported build 1 while the site advertised the real one. The build number is now read from Resources/Info.plist, the same single source as the version, and Scripts/publish.sh reads Info.plist out of the zip and refuses to publish when the bundle's version or build disagrees with the source.",
+        "releases.json shipped raw markdown. The page already stripped emphasis before printing, but the data feed did not, so a reader of the feed saw literal asterisks. Both now come from one plain-text pass.",
+        "Proving the site to Google no longer needs a hand-placed file. PLAY_GSC_TOKEN=… writes the HTML-tag proof; either PLAY_GSC_FILE=google….html or simply dropping Google's own file next to the project root ships the HTML-file proof into the published folder on every build, so a clean rebuild cannot lose it. File names are validated and a bad name stops the build.",
+        "Tests/site-audit.py — the whole site exercised in a real browser: no overlay, no-JS, reduced motion, CSP, secrets, third-party origins, headings, alt text, labels, anchors, duplicate ids, JSON-LD, search, chips, FAQ, changelog toggle, video, download link, fixed corners, five viewport widths, no overflow, no hidden section, zero console errors."
+      ]
+    },
+    {
+      "version": "3.0.7",
+      "date": "2026-12-31",
+      "title": "The SEO files were never uploaded. The app is unchanged.",
+      "notes": [
+        "make-site.py has been writing robots.txt, sitemap.xml and 404.html since 3.0.5, but publish.sh copied a hard-coded list — index.html, updates.json, releases.json — so all three stayed on the Mac. Live, https://heyminhaz.github.io/play/robots.txt answered with GitHub's own 404 page, which means no sitemap, no crawler instructions and no branded error page: exactly the parts that make search work.",
+        "The bundle step now copies every file the site build produces (*.html, *.json, *.txt, *.xml, and CNAME when a custom domain lands), refuses to continue if index.html, updates.json, robots.txt or sitemap.xml is missing, and prints what it packaged so the terminal proves it.",
+        "Verified by running the same block against the built site: the bundle is now 404.html assets downloads index.html releases.json robots.txt sitemap.xml updates.json."
+      ]
+    },
+    {
+      "version": "3.0.6",
+      "date": "2026-12-31",
+      "title": "Search depth, not just plumbing. The app is unchanged.",
+      "notes": [
+        "A formats section, written for the questions people type. \"Plays what you already have\" lists video containers and codecs, subtitle formats (SRT, ASS, SSA, SUB, VTT and embedded tracks), audio codecs, and where a file may live — local disk, external drives, mounted network volumes, folders opened recursively. That is the page's strongest keyword surface, and every word of it is true of libVLC.",
+        "VideoObject structured data for the install film: name, description, poster, contentUrl, uploadDate, PT52S duration. Video results become possible where before there was only text.",
+        "A branded 404 (/404.html, generated with the page): the mark, one sentence, one button back to the download. It is noindex, so a wrong link never competes with the real page.",
+        "The title is 49 characters and the description 154 — the lengths a search result actually shows, instead of being cut off mid-sentence. Open Graph description trimmed to match.",
+        "Images decode off the main thread (decoding=\"async\"), and the section rail gained a Formats dot.",
+        "Bug sweep on the whole page at 1440 / 1024 / 768 / 390: one h1, ten h2, 37 shortcut rows, zero horizontal overflow, zero invisible reveals, zero console errors."
+      ]
+    },
+    {
+      "version": "3.0.5",
+      "date": "2026-12-31",
+      "title": "Search and sharing, done properly. The app is unchanged; this release is what crawlers and link previews now see.",
+      "notes": [
+        "Structured data. The page carries two JSON-LD blocks: SoftwareApplication (name, macOS 14+, version, publish date, price 0, download URL, screenshot, publisher) and FAQPage built from the four questions that are actually on the page — Google requires the answer text to be visible, and it is.",
+        "A real share card. og-cover.png, 1200×630, drawn from the app's own mark and typography, with og:image:width/height/alt and twitter:card=summary_large_image. Links to Play now unfurl with the mark instead of a bare URL.",
+        "robots.txt and sitemap.xml are generated by the same command as the page, so they can never describe an older version: sitemap lastmod is the release date, /downloads/ is kept out of the index.",
+        "A title and description written for a search result, not for a poster: \"Play — free macOS video player · no black bars · MKV, MP4, AVI\", plus canonical, og:url, og:site_name, og:locale, apple-touch-icon and max-image-preview:large.",
+        "One h1, nine h2s, every image has alt text — checked, not assumed."
+      ]
+    },
+    {
+      "version": "3.0.4",
+      "date": "2026-12-31",
+      "title": "The website, rebuilt. The app is unchanged; this release is the download page the app points at.",
+      "notes": [
+        "The changelog was invisible. Its container is taller than any screen, and the scroll-reveal observer asked for 14 % of it to be on screen before fading it in — impossible for a 6,469 px block, so a visitor scrolling to \"What changed, release by release\" found a heading over empty black. The observer now reveals on first pixel and skips containers taller than the viewport entirely. Same copy, now on screen.",
+        "Half the page was changelog. All 23 releases were printed in full. The newest three are open; the rest sit behind one \"Show all 24 releases\" button. Every word is still on the page — nothing is fetched or dropped — and the page went from 19,187 px to about 13,400 px.",
+        "Rhythm, measured. Every section had 150 px of air top and bottom, so sections were separated by 300 px of black in places and 160 in others. One token now sets it (clamp(52px,5.6vw,80px), 46–64 px on phones), headings sit 36–54 px above their content everywhere, and the closing panel uses the same scale instead of its own 170 px.",
+        "The shortcut map is two real, balanced columns. CSS multi-column filled one column with 23 rows and left a hole beside it; categories are now split by weight (1,084 px vs 1,053 px at 1440), single-column while searching, and every category chip filters correctly.",
+        "Display cards read like cards. Their titles were being styled by the number rule and rendered as 10.5 px monospace; numbers and titles now have their own classes, the body copy is 12.5 px at a readable contrast, and all four cards stay pixel-identical in height.",
+        "Feature cards lost the two-storey header — icon on top, number moved to the top-right corner — and the download column no longer repeats the site's own screenshot under the download button.",
+        "The install guide is legible: seven screenshots in two wide columns instead of four cramped ones, with the last step as a full-width closing card. The recording is captioned as it is: filmed on 3.0.0, same steps.",
+        "updates.json sample no longer wraps into the margin — the manifest is shown as the file really is, with the long download URL on its own indented line.",
+        "No horizontal scroll on a phone. 390 px and 430 px both measured clean; the 3-D layer offsets that stuck 1 px past the edge are desktop-only now.",
+        "Contrast raised on secondary text (#9A9AA2) and captions (#74747C), :focus-visible rings added to every control, scroll-margin-top so the fixed corner doesn't cover an anchored section, and prefers-reduced-motion still disables every animation."
+      ]
+    },
+    {
+      "version": "3.0.3",
+      "date": "2026-12-31",
+      "title": "",
+      "notes": [
+        "The welcome screen lost its box. The glass card from 3.0.2 put a second surface on a black stage, and a second surface is exactly what an empty stage does not need. It is gone: the mark, the wordmark, the tagline, two capsules, one line of instruction and the formats now sit directly on the picture area, with nothing drawn around them. The mark keeps its pool of colour, so the screen still has a centre of gravity.",
+        "Dragging a file over the window now speaks up: a thin accent ring appears around the stage, the mark brightens and grows a little, and the hint line changes to \"Drop to play\". No dashed rectangle, no card lift.",
+        "The keyboard hint joins the instruction line (\"Drop a file here, or press ⌘O\"), so there is one sentence to read instead of two.",
+        "Everything else is 3.0.2: files only, no link path, same engine, same four display modes."
+      ]
+    },
+    {
+      "version": "3.0.2",
+      "date": "2026-12-31",
+      "title": "",
+      "notes": [
+        "The link player is gone. The Open Link sheet, ⌘U / ⌘L, clipboard playback with ⌘V, the optional yt-dlp page resolver and its Settings section were all removed on request. Play opens files from your Mac — ⌘O, drag-and-drop and Recent — and nothing else. LinkParser, StreamResolver and OpenLinkSheet were deleted rather than left unreachable, along with their 23 tests, so there is no half-removed code in the build.",
+        "The empty state is one pane of glass now. A 30 pt continuous card on the black stage: the mark sitting in a pool of its own light, the wordmark, the tagline, a keycap ⌘O hint, one gradient \"Open Video\" capsule, a glass \"Recent\" capsule when history exists, and the formats in two quiet lines. The dashed rectangle and the two paragraphs of small print are gone. Drag a file over it and the card lifts, an accent ring appears and the hint steps aside.",
+        "No lies on the website. The hero, the feature card that used to sell link playback, the FAQ entry about YouTube and the format answer were rewritten; the shortcut map now lists 37 rows and the count is honest.",
+        "The build repairs an old folder. Extracting this release over an older one with unzip -o leaves the files 3.0.2 deleted in place, and they then fail to compile. package.sh now removes every retired source listed in Scripts/retired-files.txt before it builds, so an old directory can no longer break a new build.",
+        "Same engine, same four display modes, same update feed. Settings written by 3.0.1 still load — the two removed keys are ignored."
+      ]
+    },
+    {
+      "version": "3.0.1",
+      "date": "2026-12-31",
+      "title": "",
+      "notes": [
+        "Subtitles no longer die in fullscreen. The subtitle chip opened a macOS popover — a *separate window* — and inside a fullscreen space macOS refuses to host one, so the click threw the window out of fullscreen and left the picture black. The subtitle panel is now drawn inside the player's own window, above the control bar, with a click-away area behind it. Nothing about fullscreen, spaces or screen changes can break it, and it cannot steal keyboard focus from the player.",
+        "The picture comes back after a fullscreen switch. The same transition left VLCKit drawing into a back buffer nobody could see. Entering or leaving fullscreen (and moving the window to another display) now re-asserts the layout three times — immediately, after the first animation frame and after it ends — and nudges the video view by a point so VLCKit rebuilds its output. The black frame is gone.",
+        "Pressing a subtitle track actually does something. libVLC reports track changes asynchronously, and Play read the index back in the same turn: the fresh answer was the *old* track, so the tick snapped back and the chip looked dead. The choice you make now wins until the engine confirms it, with two read-backs and one allowed re-write before the engine's answer becomes the truth (TrackSelection, tested).",
+        "One panel at a time, by construction. Opening the picture panel while the subtitle panel was up stacked them on top of each other; both panels now come from a single PanelState, so only one can be open, and the menu, the chips and the S/B/⌘E keys all go through it.",
+        "⌫ no longer leaves fullscreen. A stray backspace used to toggle fullscreen; it now does nothing, as it should.",
+        "Escape closes in the right order: the open panel first, then the shortcut sheet, then fullscreen.",
+        "The volume slider reaches the range the app advertises. It stopped at 125 % while the shortcut keys go to 400 %. It now carries a 0…1 position through a square-root curve: half way is 100 %, the top is 400 %, and the quiet end stays usable instead of being squeezed into the first few pixels (VolumeCurve, tested).",
+        "The control bar never fades out from under an open panel, and opening a sheet (shortcuts, open link, recent) closes a panel instead of leaving it behind.",
+        "Nothing else changed: the same four display modes, the same engine, the same download."
+      ]
+    },
+    {
+      "version": "3.0.0",
+      "date": "2026-12-31",
+      "title": "",
+      "notes": [
+        "The download is the app now. The website serves Play-<version>.zip, which",
+        "English only, everywhere. The website's language toggle, the second video, the",
+        "A release pipeline instead of a checklist. Scripts/make-app-package.sh",
+        "The sources stay private. DEPLOY.md describes the two-repository setup:",
+        "The install guide was rebuilt for the new flow: seven new screens (download,",
+        "The Install section lost its \"wait 3–5 minutes while it compiles\" step"
+      ]
+    },
+    {
+      "version": "2.9.3",
+      "date": "2026-12-30",
+      "title": "",
+      "notes": [
+        "The guide now shows the macOS permission steps, not just the install: step 3 is the",
+        "Both videos are now seven screens and 42.4 seconds, rebuilt by",
+        "The website's video-guide section gained a written permission panel next to the",
+        "The Install section is four steps instead of three, and its old advice",
+        "Installer READMEs corrected to the same path, and to say 38 Swift files, which is",
+        "Scripts/make-install-guide.py gained --preview N to render a single slide for",
+        "The step-1 screenshot was re-captured from this release, so the video now shows"
+      ]
+    },
+    {
+      "version": "2.9.2",
+      "date": "2026-12-30",
+      "title": "",
+      "notes": [
+        "The install guide existed in two languages, with the website swapping the video,",
+        "Both videos are built by a script that ships with the project,",
+        "The generator carries its own copy of the one screenshot it needs (a real capture",
+        "No video, still or poster ships inside Play-Installer.zip: the installer stays at"
+      ]
+    },
+    {
+      "version": "2.9.1",
+      "date": "2026-12-30",
+      "title": "",
+      "notes": [
+        "The website now has a video guide and a five-step screenshot walkthrough, in",
+        "Nothing in the guide is mocked up. The first screen is a real screenshot of this",
+        "The video and its images are built from the repository: they live in",
+        "Site weight: the guide adds 1.2 MB to the download page bundle, none of it"
+      ]
+    },
+    {
+      "version": "2.9.0",
+      "date": "2026-12-30",
+      "title": "",
+      "notes": [
+        "The picture no longer sits in a corner. Play positions the video by moving one",
+        "Fit became provably safe: with no matte measured, the solution is scale 1 and",
+        "A measured matte is now capped at 15% per edge instead of 22%. Real material",
+        "The offset is flip-aware: if the video view is ever flipped, the content is still"
+      ]
+    },
+    {
+      "version": "2.8.8",
+      "date": "2026-12-30",
+      "title": "",
+      "notes": [
+        "Whole project re-read, not just the file that broke. Three real defects were",
+        "The link resolver read yt-dlp's output from a pipe after waiting for the process",
+        "The display-mode maths (fit, fill, original, stretch) now lives in",
+        "New gate: Tools/typecheck/lint_rules.py runs on every release with five rules, and",
+        "The website set a data attribute when switching language but never the real lang",
+        "Verified by running them: the installer and uninstaller were driven end to end",
+        "Test count is up from 41 checks to 143, all passing, and the typecheck gate now"
+      ]
+    },
+    {
+      "version": "2.8.7",
+      "date": "2026-12-30",
+      "title": "",
+      "notes": [
+        "Second real compile fix in the black-bar reader: getRed(_:green:blue:alpha:)",
+        "A guard whose body only zeroed two values has been turned into an if. A guard",
+        "The measuring rules now live in their own Foundation-only file,",
+        "The typecheck shim now declares getRed the way Apple does (returning nothing)."
+      ]
+    },
+    {
+      "version": "2.8.6",
+      "date": "2026-12-30",
+      "title": "",
+      "notes": [
+        "The VLCKit download now shows what it is doing, once a second, in the Terminal",
+        "A stalled line is reported instead of hidden: after 30 seconds with no bytes the",
+        "A leftover partial file that is bigger than the real download, or a completed",
+        "When it does fail, the message names the actual problem (\"could not resolve the"
+      ]
+    },
+    {
+      "version": "2.8.5",
+      "date": "2026-12-30",
+      "title": "",
+      "notes": [
+        "Installing no longer dies on the 84 MB VLCKit download. It resumes where it",
+        "When the download cannot complete, Play says why in plain words: DNS blocked,",
+        "If a copy of the tarball is already on the Mac, the installer finds it instead",
+        "Every download is checked against a pinned sha256 and byte count before it is",
+        "A half-copied framework is now an error. Before, the installer printed",
+        "The build step prints the real number of Swift files instead of a number that"
+      ]
+    },
+    {
+      "version": "2.8.4",
+      "date": "2026-12-30",
+      "title": "",
+      "notes": [
+        "Supersedes 2.8.3, which did not compile: this is the build to install.",
+        "2.8.3 did not build on Apple's own toolchain. Install Play.command stopped at",
+        "Every AppKit call in the black-bar reader is now one that Apple documents:",
+        "The frame is sampled on a 64 × 64 grid instead of an assumed stride, so the",
+        "The typecheck gate in Tools/typecheck now only declares Apple APIs that were"
+      ]
+    },
+    {
+      "version": "2.8.3",
+      "date": "2026-12-30",
+      "title": "",
+      "notes": [
+        "Display modes are now Play's own geometry instead of a bet on how libVLC scales",
+        "Black bars are measured, not assumed. Many films are a wide picture inside a",
+        "The measurement is a setting, on by default: Settings -> Black bars, plus a"
+      ]
+    },
+    {
+      "version": "2.8.2",
+      "date": "2026-12-30",
+      "title": "",
+      "notes": [
+        "Fixed a crash that could hit on quit, on window close and when the engine is",
+        "The colour grade is only written into libVLC once a video output owns it. A",
+        "Engine callbacks are stamped with the player that sent them, so a notification",
+        "Snapshots and track reads are skipped when there is no live video output, and",
+        "New: one-session \"safe mode\". If the previous session did not end the normal",
+        "Video Information now reports the decoding path the engine is really using."
+      ]
+    },
+    {
+      "version": "2.8.1",
+      "date": "2026-12-30",
+      "title": "",
+      "notes": [
+        "The icon's black frame is down to a hairline: the glass tile itself is scaled",
+        "The echo rings are allowed to run past the edge on purpose — the tile, not the",
+        "The website is rebuilt from nothing: a pure black page with no navigation bar"
+      ]
+    },
+    {
+      "version": "2.8.0",
+      "date": "2026-12-30",
+      "title": "",
+      "notes": [
+        "The app icon is now full bleed: the mark is laid on the artwork's own near",
+        "Any link plays. YouTube, Vimeo, Facebook, X, TikTok and similar page links are",
+        "Copied links no longer need a scheme: \"youtu.be/xyz\" or \"example.com/a.mp4\"",
+        "The buffering spinner can no longer stick: it now clears on real progress and",
+        "Preferences survive restarts for certain: every save writes the JSON file, a",
+        "New tagline, \"Like a Native player\", in the empty state and About.",
+        "Spring-animated controls, trackpad haptics and a prism hairline on the control"
+      ]
+    },
+    {
+      "version": "2.7.0",
+      "date": "2026-12-30",
+      "title": "",
+      "notes": [
+        "New: automatic update check. Once a day (and on demand from the ⋯ menu) Play",
+        "New: public website with the download, every feature, the complete shortcut",
+        "The ⋯ menu, Settings → About and the empty state now show whether an update is",
+        "The feed URL is baked in at build time; nothing about the user is sent with"
+      ]
+    },
+    {
+      "version": "2.6.0",
+      "date": "2026-12-30",
+      "title": "",
+      "notes": [
+        "The current official artwork (transparent background) is now the app icon and",
+        "Semi-transparent edge pixels are colour-decontaminated, so the rim no longer",
+        "The square icon canvas pads instead of crops, so the echo arcs on the left and"
+      ]
+    },
+    {
+      "version": "2.5.0",
+      "date": "2026-12-30",
+      "title": "",
+      "notes": [
+        "Artwork drawn on black is cut out by silhouette instead of colour distance —",
+        "The halo and echo rings survive; the edge is rounded and feathered by about one"
+      ]
+    },
+    {
+      "version": "2.4.0",
+      "date": "2026-12-30",
+      "title": "",
+      "notes": [
+        "Icon pipeline rebuilt: bilateral denoise, connected-component speck filter,",
+        "No plate, border, box or squircle is ever added behind the mark."
+      ]
+    },
+    {
+      "version": "2.0.0",
+      "date": "2026-12-30",
+      "title": "",
+      "notes": [
+        "The entire interface is transparent glass over the video, and the controls hide",
+        "Picture settings are remembered per movie: brightness, contrast, saturation,",
+        "Colour grading is live and brightness can go above neutral; five one-tap looks.",
+        "Volume range raised to 400 %.",
+        "Network playback: open or paste an http(s), rtsp, rtmp or udp link (⌘U, ⌘V).",
+        "Auto-hiding controls, no black bars in windowed or fullscreen playback."
+      ]
+    },
+    {
+      "version": "1.6.0",
+      "date": "2026-12-30",
+      "title": "",
+      "notes": [
+        "New brand mark rendered in a dark glass tile, iOS-like feel.",
+        "Every setting's shortcut is listed one by one, in the app and on paper."
+      ]
+    }
+  ]
+}

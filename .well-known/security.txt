@@ -1,0 +1,5 @@
+# Where to report a security problem with this site or the app.
+Contact: https://github.com/heyminhaz/play/issues
+Canonical: https://heyminhaz.github.io/play/.well-known/security.txt
+Preferred-Languages: en
+Expires: 2028-01-02
